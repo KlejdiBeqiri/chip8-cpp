@@ -71,6 +71,80 @@ struct Chip8 {
         return true;
     }
 
+    void Cycle() {
+        uint16_t opcode = Fetch();
+
+        uint8_t x = (opcode & 0x0F00) >> 8;
+        uint8_t y = (opcode & 0x00F0) >> 4;
+        uint8_t nn = (opcode & 0x00FF);
+        uint8_t n = (opcode & 0x000F);
+        uint8_t instruction = (opcode & 0xF000) >> 12;
+
+        switch (instruction) {
+            case 0x6:
+                registers[x] = nn;
+                break;
+            case 0x7:
+                registers[x] += nn;
+                break;
+            case 0x8:
+                switch (n) {
+                    case 0x0:
+                        registers[x] = registers[y];
+                        break;
+                    case 0x1:
+                        registers[x] |= registers[y];
+                        break;
+                    case 0x2:
+                        registers[x] &= registers[y];
+                        break;
+                    case 0x3:
+                        registers[x] ^= registers[y];
+                        break;
+                    case 0x4: {
+                        uint16_t temp = registers[x] + registers[y];
+                        registers[x] = temp;
+                        if (temp > 255) {
+                            registers[0xF] = 1;
+                            break;
+                        }
+                        registers[0xF] = 0;
+                        break;
+                    }
+                    case 0x5:
+                        if (registers[x] >= registers[y]) registers[0xF] = 1;
+                        else registers[0xF] = 0;
+                        registers[x] -= registers[y];
+                        break;
+                    case 0x6:
+                        registers[0xF] = (registers[x] & 0x01);
+                        registers[x] >>= 1;
+                        break;
+                    case 0x7:
+                        if (registers[x] <= registers[y]) registers[0xF] = 1;
+                        else registers[0xF] = 0;
+                        registers[x] = registers[y] - registers[x];
+                        break;
+                    case 0xE:
+                        registers[0xF] = registers[x] & 0x80;
+                        registers[x] <<= 1;
+                        break;
+                }
+                break;
+
+
+
+        }
+
+    }
+
+    uint16_t Fetch() {
+        uint16_t opcode = static_cast<uint16_t>(memory[pc]) << 8 | memory[pc + 1];
+        pc += 2;
+        return opcode;
+    }
+
+
 };
 
 int main() {
