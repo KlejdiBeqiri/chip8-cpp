@@ -24,22 +24,22 @@ struct Chip8 {
     bool display[32][64]{};
 
     uint8_t fontset[FONTSET_SIZE] ={0xF0, 0x90, 0x90, 0x90, 0xF0, // 0
-                          0x20, 0x60, 0x20, 0x20, 0x70, // 1
-                          0xF0, 0x10, 0xF0, 0x80, 0xF0, // 2
-                          0xF0, 0x10, 0xF0, 0x10, 0xF0, // 3
-                          0x90, 0x90, 0xF0, 0x10, 0x10, // 4
-                          0xF0, 0x80, 0xF0, 0x10, 0xF0, // 5
-                          0xF0, 0x80, 0xF0, 0x90, 0xF0, // 6
-                          0xF0, 0x10, 0x20, 0x40, 0x40, // 7
-                          0xF0, 0x90, 0xF0, 0x90, 0xF0, // 8
-                          0xF0, 0x90, 0xF0, 0x10, 0xF0, // 9
-                          0xF0, 0x90, 0xF0, 0x90, 0x90, // A
-                          0xE0, 0x90, 0xE0, 0x90, 0xE0, // B
-                          0xF0, 0x80, 0x80, 0x80, 0xF0, // C
-                          0xE0, 0x90, 0x90, 0x90, 0xE0, // D
-                          0xF0, 0x80, 0xF0, 0x80, 0xF0, // E
-                          0xF0, 0x80, 0xF0, 0x80, 0x80  // F
-                        };
+                                    0x20, 0x60, 0x20, 0x20, 0x70, // 1
+                                    0xF0, 0x10, 0xF0, 0x80, 0xF0, // 2
+                                    0xF0, 0x10, 0xF0, 0x10, 0xF0, // 3
+                                    0x90, 0x90, 0xF0, 0x10, 0x10, // 4
+                                    0xF0, 0x80, 0xF0, 0x10, 0xF0, // 5
+                                    0xF0, 0x80, 0xF0, 0x90, 0xF0, // 6
+                                    0xF0, 0x10, 0x20, 0x40, 0x40, // 7
+                                    0xF0, 0x90, 0xF0, 0x90, 0xF0, // 8
+                                    0xF0, 0x90, 0xF0, 0x10, 0xF0, // 9
+                                    0xF0, 0x90, 0xF0, 0x90, 0x90, // A
+                                    0xE0, 0x90, 0xE0, 0x90, 0xE0, // B
+                                    0xF0, 0x80, 0x80, 0x80, 0xF0, // C
+                                    0xE0, 0x90, 0x90, 0x90, 0xE0, // D
+                                    0xF0, 0x80, 0xF0, 0x80, 0xF0, // E
+                                    0xF0, 0x80, 0xF0, 0x80, 0x80  // F
+                                    };
 
     Chip8() {
         pc = START_ADDRESS;
@@ -81,6 +81,19 @@ struct Chip8 {
         uint8_t instruction = (opcode & 0xF000) >> 12;
 
         switch (instruction) {
+            case 0x0:
+                if (n == 0x0) disp_clear();
+                if (n == 0xE) {
+
+                }
+                break;
+            case 0x1: {
+                uint16_t temp = opcode & 0x0FFF;
+                pc = temp;
+                break;
+            }
+            case 0x2:
+
             case 0x6:
                 registers[x] = nn;
                 break;
@@ -126,11 +139,15 @@ struct Chip8 {
                         registers[x] = registers[y] - registers[x];
                         break;
                     case 0xE:
-                        registers[0xF] = registers[x] & 0x80;
+                        registers[0xF] = (registers[x] & 0x80) >> 7;
                         registers[x] <<= 1;
                         break;
                 }
                 break;
+            case 0x9:
+                if (registers[x] != registers[y]) pc += 2;
+                break;
+
 
 
 
@@ -144,12 +161,18 @@ struct Chip8 {
         return opcode;
     }
 
+    void disp_clear() {
+
+    }
+
 
 };
 
 int main() {
     Chip8 chip8 = Chip8();
-    cout<<sizeof(chip8.memory) - START_ADDRESS;
+    string file = "../test.ch8";
+    chip8.LoadROM(file);
+    chip8.Cycle();
 
     return 0;
 }
