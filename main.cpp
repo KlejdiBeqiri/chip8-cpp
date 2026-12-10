@@ -196,12 +196,12 @@ struct Chip8 {
             case 0xB:
                 pc = registers[0] + (opcode & 0x0FFF);
                 break;
-
+            case 0xC:
+                registers[x] = rand() & nn;
 
             default:
                 break;
         }
-
         return true;
     }
 
@@ -218,15 +218,21 @@ struct Chip8 {
             }
         }
     }
-
-
 };
 
 int main() {
     Chip8 chip8 = Chip8();
     string file = "../test.ch8";
-    chip8.LoadROM(file);
-    chip8.Cycle();
+
+    if (chip8.LoadROM(file)) {
+        bool continueLoop = true;
+
+        while (continueLoop) {
+            continueLoop = chip8.Cycle();
+        }
+    }else {
+        cerr << "Couldn't load the ROM";
+    }
 
     return 0;
 }
