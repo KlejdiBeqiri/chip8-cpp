@@ -43,6 +43,7 @@ struct Chip8 {
 
     Chip8() {
         pc = START_ADDRESS;
+        sp = 0;
 
         for (unsigned int i  = 0; i < FONTSET_SIZE; i++) {
             memory[FONTSET_START_ADDRESS + i] = fontset[i];
@@ -61,6 +62,7 @@ struct Chip8 {
         unsigned int sizeOfFile = myFile.tellg();
 
         if (sizeOfFile > sizeof(memory) - START_ADDRESS) {
+            cerr<<"File is too big!!!";
             return false;
         }
 
@@ -71,20 +73,29 @@ struct Chip8 {
         return true;
     }
 
-    void Cycle() {
-        uint16_t opcode = Fetch();
+    bool Cycle() {
+        const uint16_t opcode = Fetch();
 
-        uint8_t x = (opcode & 0x0F00) >> 8;
-        uint8_t y = (opcode & 0x00F0) >> 4;
-        uint8_t nn = (opcode & 0x00FF);
-        uint8_t n = (opcode & 0x000F);
-        uint8_t instruction = (opcode & 0xF000) >> 12;
+        const uint8_t x = (opcode & 0x0F00) >> 8;
+        const uint8_t y = (opcode & 0x00F0) >> 4;
+        const uint8_t nn = (opcode & 0x00FF);
+        const uint8_t n = (opcode & 0x000F);
 
-        switch (instruction) {
+        switch (const uint8_t instruction = (opcode & 0xF000) >> 12) {
             case 0x0:
-                if (n == 0x0) disp_clear();
-                if (n == 0xE) {
-
+                if ((opcode & 0x0FFF) == 0x00E0) {
+                    disp_clear();
+                }else if ((opcode & 0x0FFF) == 0x00EE) {
+                    if (sp == 0) {
+                        cerr<<"Stack underflow!!!";
+                        return false;
+                    }
+                    sp--;
+                    pc = stack[sp];
+                    stack[sp] = 0;
+                }else {
+                    cerr<<"Unknown instruction: "<<opcode;
+                    return false;
                 }
                 break;
             case 0x1: {
@@ -93,7 +104,23 @@ struct Chip8 {
                 break;
             }
             case 0x2:
-
+                if (sp == 16) {
+                    cerr << "Stack Overflow!!!";
+                    return false;
+                }
+                stack[sp] = pc;
+                sp++;
+                pc = 0x0FFF & opcode;
+                break;
+            case 0x3:
+                if (registers[x] == nn) pc+=2;
+                break;
+            case 0x4:
+                if (registers[x] != nn) pc+=2;
+                break;
+            case 0x5:
+                if (registers[x] == registers[y]) pc+=2;
+                break;
             case 0x6:
                 registers[x] = nn;
                 break;
@@ -124,35 +151,59 @@ struct Chip8 {
                         registers[0xF] = 0;
                         break;
                     }
-                    case 0x5:
-                        if (registers[x] >= registers[y]) registers[0xF] = 1;
-                        else registers[0xF] = 0;
+                    case 0x5: {
+                        auto temp = static_cast<int16_t>(registers[x] - registers[y]);
                         registers[x] -= registers[y];
+                        if (temp < 0) {
+                            registers[0xF] = 0;
+                            break;
+                        }
+                        registers[0xF] = 1;
                         break;
-                    case 0x6:
-                        registers[0xF] = (registers[x] & 0x01);
+                    }
+                    case 0x6: {
+                        uint8_t temp = registers[x];
                         registers[x] >>= 1;
+                        registers[0xF] = temp & 0x00000001;
                         break;
-                    case 0x7:
-                        if (registers[x] <= registers[y]) registers[0xF] = 1;
-                        else registers[0xF] = 0;
+                    }
+                    case 0x7: {
+                        auto temp = static_cast<int16_t>(registers[y] - registers[x]);
                         registers[x] = registers[y] - registers[x];
+                        if (temp < 0) {
+                            registers[0xF] = 0;
+                            break;
+                        }
+                        registers[0xF] = 1;
                         break;
-                    case 0xE:
-                        registers[0xF] = (registers[x] & 0x80) >> 7;
+                    }
+                    case 0xE: {
+                        uint8_t temp = registers[x];
                         registers[x] <<= 1;
+                        registers[0xF] = temp & 0x80;
+                        break;
+                    }
+
+                    default:
                         break;
                 }
                 break;
             case 0x9:
                 if (registers[x] != registers[y]) pc += 2;
                 break;
+            case 0xA:
+                index = opcode & 0x0FFF;
+                break;
+            case 0xB:
+                pc = registers[0] + (opcode & 0x0FFF);
+                break;
 
 
-
-
+            default:
+                break;
         }
 
+        return true;
     }
 
     uint16_t Fetch() {
@@ -162,7 +213,11 @@ struct Chip8 {
     }
 
     void disp_clear() {
-
+        for (int i = 0; i < 32; i++) {
+            for (int j = 0; j < 64; j++) {
+                display[i][j] = false;
+            }
+        }
     }
 
 
