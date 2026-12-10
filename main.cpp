@@ -180,10 +180,9 @@ struct Chip8 {
                     case 0xE: {
                         uint8_t temp = registers[x];
                         registers[x] <<= 1;
-                        registers[0xF] = temp & 0x80;
+                        registers[0xF] = temp & 0x80 >> 7;
                         break;
                     }
-
                     default:
                         break;
                 }
