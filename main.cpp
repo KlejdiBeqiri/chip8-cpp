@@ -1,6 +1,8 @@
 #include <iostream>
 #include <cstdint>
 #include <fstream>
+#include <ctime>
+#include <cstdlib>
 
 using namespace std;
 
@@ -9,7 +11,6 @@ constexpr int bit = 1;
 constexpr unsigned FONTSET_START_ADDRESS = 0x50;
 constexpr unsigned FONTSET_SIZE = 80;
 constexpr unsigned START_ADDRESS = 0x200;
-
 
 struct Chip8 {
     uint8_t registers[16]{};
@@ -94,7 +95,7 @@ struct Chip8 {
                     pc = stack[sp];
                     stack[sp] = 0;
                 }else {
-                    cerr<<"Unknown instruction: "<<opcode;
+                    cerr<<"Unknown instruction: "<< std::hex << opcode;
                     return false;
                 }
                 break;
@@ -129,61 +130,61 @@ struct Chip8 {
                 break;
             case 0x8:
                 switch (n) {
-                    case 0x0:
+                case 0x0:
                         registers[x] = registers[y];
                         break;
-                    case 0x1:
+                case 0x1:
                         registers[x] |= registers[y];
                         break;
-                    case 0x2:
+                case 0x2:
                         registers[x] &= registers[y];
                         break;
-                    case 0x3:
+                case 0x3:
                         registers[x] ^= registers[y];
                         break;
-                    case 0x4: {
-                        uint16_t temp = registers[x] + registers[y];
-                        registers[x] = temp;
-                        if (temp > 255) {
-                            registers[0xF] = 1;
-                            break;
-                        }
+                case 0x4: {
+                    uint16_t temp = registers[x] + registers[y];
+                    registers[x] = temp;
+                    if (temp > 255) {
+                        registers[0xF] = 1;
+                        break;
+                    }
+                    registers[0xF] = 0;
+                    break;
+                }
+                case 0x5: {
+                    auto temp = static_cast<int16_t>(registers[x] - registers[y]);
+                    registers[x] -= registers[y];
+                    if (temp < 0) {
                         registers[0xF] = 0;
                         break;
                     }
-                    case 0x5: {
-                        auto temp = static_cast<int16_t>(registers[x] - registers[y]);
-                        registers[x] -= registers[y];
-                        if (temp < 0) {
-                            registers[0xF] = 0;
-                            break;
-                        }
-                        registers[0xF] = 1;
+                    registers[0xF] = 1;
+                    break;
+                }
+                case 0x6: {
+                    uint8_t temp = registers[x];
+                    registers[x] >>= 1;
+                    registers[0xF] = temp & 0x00000001;
+                    break;
+                }
+                case 0x7: {
+                    auto temp = static_cast<int16_t>(registers[y] - registers[x]);
+                    registers[x] = registers[y] - registers[x];
+                    if (temp < 0) {
+                        registers[0xF] = 0;
                         break;
                     }
-                    case 0x6: {
-                        uint8_t temp = registers[x];
-                        registers[x] >>= 1;
-                        registers[0xF] = temp & 0x00000001;
-                        break;
-                    }
-                    case 0x7: {
-                        auto temp = static_cast<int16_t>(registers[y] - registers[x]);
-                        registers[x] = registers[y] - registers[x];
-                        if (temp < 0) {
-                            registers[0xF] = 0;
-                            break;
-                        }
-                        registers[0xF] = 1;
-                        break;
-                    }
-                    case 0xE: {
-                        uint8_t temp = registers[x];
-                        registers[x] <<= 1;
-                        registers[0xF] = temp & 0x80 >> 7;
-                        break;
-                    }
-                    default:
+                    registers[0xF] = 1;
+                    break;
+                }
+                case 0xE: {
+                    uint8_t temp = registers[x];
+                    registers[x] <<= 1;
+                    registers[0xF] = (temp & 0x80) >> 7;
+                    break;
+                }
+                default:
                         break;
                 }
                 break;
@@ -196,9 +197,47 @@ struct Chip8 {
             case 0xB:
                 pc = registers[0] + (opcode & 0x0FFF);
                 break;
-            case 0xC:
+            case 0xC: {
                 registers[x] = rand() & nn;
+                break;
+            }
+            case 0xD: {
+                uint8_t xPos = registers[x] % 64;
+                uint8_t yPos = registers[y] % 32;
 
+                registers[0xF] = 0;
+
+                for (int i = 0; i < n; i++) {
+                    uint8_t temp = memory[index + i];
+                    if (yPos + i >= 32) break;
+                     for (int j = 0; j < 8; j++){
+                         if (xPos + j >= 64) break;
+                         if ((temp & 0x80) == 0) {
+                             temp <<= 1;
+                             continue;
+                         }
+                         if (display[yPos + i][xPos + j] == true) {
+                            display[yPos + i][xPos + j] = false;
+                            registers[0xF] = 1;
+                         }else {
+                            display[yPos + i][xPos + j] = true;
+                         }
+                         temp <<= 1;
+                    }
+                }
+                break;
+            }
+            case 0xE:
+                if ((opcode & 0x00FF) == 0x009E) {
+                    if (inputKeys[registers[x] % 16]) pc +=2;
+                    break;
+                }
+
+                if ((opcode & 0x00FF) == 0x00A1) {
+                    if (!inputKeys[registers[x] % 16]) pc +=2;
+                    break;
+                }
+                break;
             default:
                 break;
         }
@@ -223,6 +262,7 @@ struct Chip8 {
 int main() {
     Chip8 chip8 = Chip8();
     string file = "../test.ch8";
+    std::srand(static_cast<unsigned int>(std::time(nullptr)));
 
     if (chip8.LoadROM(file)) {
         bool continueLoop = true;
