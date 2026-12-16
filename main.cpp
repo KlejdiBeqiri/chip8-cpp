@@ -7,7 +7,6 @@
 using namespace std;
 
 constexpr int KB = 1024;
-constexpr int bit = 1;
 constexpr unsigned FONTSET_START_ADDRESS = 0x50;
 constexpr unsigned FONTSET_SIZE = 80;
 constexpr unsigned START_ADDRESS = 0x200;
@@ -82,7 +81,7 @@ struct Chip8 {
         const uint8_t nn = (opcode & 0x00FF);
         const uint8_t n = (opcode & 0x000F);
 
-        switch (const uint8_t instruction = (opcode & 0xF000) >> 12) {
+        switch ((opcode & 0xF000) >> 12) {
             case 0x0:
                 if ((opcode & 0x0FFF) == 0x00E0) {
                     disp_clear();
@@ -238,7 +237,64 @@ struct Chip8 {
                     break;
                 }
                 break;
+            case 0xF:
+                switch (nn) {
+                    case 0x07:
+                        registers[x] = delayTimer;
+                        break;
+                    case 0x0A: {
+                        bool found = false;
+
+                        for (int i = 0; i <= 0xF; i++) {
+                            if (inputKeys[i]) {
+                                registers[x] = i;
+                                found = true;
+                                break;
+                            }
+                        }
+                        if (!found) {
+                            pc-=2;
+                        }
+                        break;
+                    }
+                    case 0x15:
+                        delayTimer = registers[x];
+                        break;
+                    case 0x18:
+                        soundTimer = registers[x];
+                        break;
+                    case 0x1E:
+                        index += registers[x];
+                        break;
+                    case 0x29:
+                        index = FONTSET_START_ADDRESS + (5 * (registers[x] & 0xF));
+                        break;
+                    case 0x33: {
+                        uint8_t temp = registers[x];
+                        memory[index + 2] = temp % 10;
+                        temp /= 10;
+                        memory[index + 1] = temp % 10;
+                        temp /= 10;
+                        memory[index] = temp % 10;
+                        break;
+                    }
+                    case 0x55:
+                        for (int i = 0; i <= x; i++) {
+                            memory[index + i] = registers[i];
+                        }
+                        break;
+                    case 0x65:
+                        for (int i = 0; i <= x; i++) {
+                            registers[i] = memory[index + i];
+                        }
+                        break;
+                    default:
+                        cerr << "opcode : " << std::hex << opcode;
+                        return false;
+                }
+                break;
             default:
+                return false;
                 break;
         }
         return true;
