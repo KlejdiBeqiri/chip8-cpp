@@ -1,10 +1,10 @@
 #include <iostream>
-#include <cstdint>
 #include <fstream>
-#include <ctime>
+#include <SDL2/SDL.h>
+#include <cstdint>
+#include <string>
 #include <cstdlib>
-
-using namespace std;
+#include <ctime>
 
 constexpr int KB = 1024;
 constexpr unsigned FONTSET_START_ADDRESS = 0x50;
@@ -51,23 +51,23 @@ struct Chip8 {
     }
 
     bool LoadROM(std::string &filename) {
-        ifstream myFile;
-        myFile.open(filename, ios::binary | ios::ate);
+        std::ifstream myFile;
+        myFile.open(filename, std::ios::binary | std::ios::ate);
 
         if (!myFile.is_open()) {
-            cerr<<"Error opening the file";
+            std::cerr<<"Error opening the file";
             return false;
         }
 
         unsigned int sizeOfFile = myFile.tellg();
 
         if (sizeOfFile > sizeof(memory) - START_ADDRESS) {
-            cerr<<"File is too big!!!";
+            std::cerr<<"File is too big!!!";
             return false;
         }
 
-        myFile.seekg(0, ios::beg);
-        myFile.read(reinterpret_cast<istream::char_type *>(&memory[START_ADDRESS]), sizeOfFile);
+        myFile.seekg(0, std::ios::beg);
+        myFile.read(reinterpret_cast<std::istream::char_type *>(&memory[START_ADDRESS]), sizeOfFile);
         myFile.close();
 
         return true;
@@ -87,14 +87,14 @@ struct Chip8 {
                     disp_clear();
                 }else if ((opcode & 0x0FFF) == 0x00EE) {
                     if (sp == 0) {
-                        cerr<<"Stack underflow!!!";
+                        std::cerr<<"Stack underflow!!!";
                         return false;
                     }
                     sp--;
                     pc = stack[sp];
                     stack[sp] = 0;
                 }else {
-                    cerr<<"Unknown instruction: "<< std::hex << opcode;
+                    std::cerr<<"Unknown instruction: "<< std::hex << opcode;
                     return false;
                 }
                 break;
@@ -105,7 +105,7 @@ struct Chip8 {
             }
             case 0x2:
                 if (sp == 16) {
-                    cerr << "Stack Overflow!!!";
+                    std::cerr << "Stack Overflow!!!";
                     return false;
                 }
                 stack[sp] = pc;
@@ -181,6 +181,10 @@ struct Chip8 {
                     uint8_t temp = registers[x];
                     registers[x] <<= 1;
                     registers[0xF] = (temp & 0x80) >> 7;
+
+
+                    std::cout << "key check: key " << std::hex << (int)registers[x]
+                              << " pressed=" << inputKeys[registers[x] % 16] << '\n';
                     break;
                 }
                 default:
@@ -289,7 +293,7 @@ struct Chip8 {
                         }
                         break;
                     default:
-                        cerr << "opcode : " << std::hex << opcode;
+                        std::cerr << "opcode : " << std::hex << opcode;
                         return false;
                 }
                 break;
@@ -315,20 +319,118 @@ struct Chip8 {
     }
 };
 
-int main() {
-    Chip8 chip8 = Chip8();
-    string file = "../test.ch8";
-    std::srand(static_cast<unsigned int>(std::time(nullptr)));
+struct SdlSetup {
+    SDL_Window* window = nullptr;
+    SDL_Renderer* renderer = nullptr;
+    static constexpr int SCALE = 10;
 
-    if (chip8.LoadROM(file)) {
-        bool continueLoop = true;
-
-        while (continueLoop) {
-            continueLoop = chip8.Cycle();
+    bool init() {
+        if (SDL_Init(SDL_INIT_VIDEO) != 0) {
+            std::cerr << "SDL_Init failed: " << SDL_GetError() << std::endl;
+            return false;
         }
-    }else {
-        cerr << "Couldn't load the ROM";
+        window = SDL_CreateWindow("Chip8", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED,
+                                  64 * SCALE, 32 * SCALE, SDL_WINDOW_SHOWN);
+        if (!window) {
+            std::cerr << "Window failed: " << SDL_GetError() << std::endl;
+            return false;
+        }
+        renderer = SDL_CreateRenderer(window, -1, SDL_RENDERER_ACCELERATED);
+        if (!renderer) {
+            std::cerr << "Renderer failed: " << SDL_GetError() << std::endl;
+            return false;
+        }
+        return true;
     }
 
+    void draw(const bool display[32][64]) {
+        SDL_SetRenderDrawColor(renderer, 0, 0, 0, 255);
+        SDL_RenderClear(renderer);
+        SDL_SetRenderDrawColor(renderer, 255, 255, 255, 255);
+
+        for (int y = 0; y < 32; y++) {
+            for (int x = 0; x < 64; x++) {
+                if (display[y][x]) {
+                    SDL_Rect r{x * SCALE, y * SCALE, SCALE, SCALE};
+                    SDL_RenderFillRect(renderer, &r);
+                }
+            }
+        }
+        SDL_RenderPresent(renderer);
+    }
+
+    // returns false if the user wants to quit
+    bool handleInput(bool keys[16]) {
+        SDL_Event e;
+        while (SDL_PollEvent(&e)) {
+            if (e.type == SDL_QUIT) return false;
+            if (e.type == SDL_KEYDOWN || e.type == SDL_KEYUP) {
+                bool down = (e.type == SDL_KEYDOWN);
+                if (e.key.keysym.sym == SDLK_ESCAPE) return false;
+                switch (e.key.keysym.sym) {
+                    case SDLK_1: keys[0x1] = down; break;
+                    case SDLK_2: keys[0x2] = down; break;
+                    case SDLK_3: keys[0x3] = down; break;
+                    case SDLK_4: keys[0xC] = down; break;
+                    case SDLK_q: keys[0x4] = down; break;
+                    case SDLK_w: keys[0x5] = down; break;
+                    case SDLK_e: keys[0x6] = down; break;
+                    case SDLK_r: keys[0xD] = down; break;
+                    case SDLK_a: keys[0x7] = down; break;
+                    case SDLK_s: keys[0x8] = down; break;
+                    case SDLK_d: keys[0x9] = down; break;
+                    case SDLK_f: keys[0xE] = down; break;
+                    case SDLK_z: keys[0xA] = down; break;
+                    case SDLK_x: keys[0x0] = down; break;
+                    case SDLK_c: keys[0xB] = down; break;
+                    case SDLK_v: keys[0xF] = down; break;
+                }
+            }
+        }
+        return true;
+    }
+
+    void close() {
+        if (renderer) SDL_DestroyRenderer(renderer);
+        if (window) SDL_DestroyWindow(window);
+        SDL_Quit();
+    }
+};
+int main(int argc, char** args) {
+    SdlSetup sdl;
+    if (!sdl.init()) return 1;
+
+    Chip8 chip8;
+    std::string file = "../Breakout [Carmelo Cortez, 1979].ch8";
+    std::srand(static_cast<unsigned>(std::time(nullptr)));
+
+    if (!chip8.LoadROM(file)) {
+        std::cerr << "Couldn't load the ROM\n";
+        sdl.close();
+        return 1;
+    }
+
+    constexpr int CYCLES_PER_FRAME = 10;  // ~600 instructions/sec at 60 fps
+    bool running = true;
+
+    while (running) {
+        Uint32 frameStart = SDL_GetTicks();
+
+        running = sdl.handleInput(chip8.inputKeys);
+
+        for (int i = 0; i < CYCLES_PER_FRAME && running; i++) {
+            running = chip8.Cycle();
+        }
+
+        if (chip8.delayTimer > 0) chip8.delayTimer--;
+        if (chip8.soundTimer > 0) chip8.soundTimer--;
+
+        sdl.draw(chip8.display);
+
+        Uint32 elapsed = SDL_GetTicks() - frameStart;
+        if (elapsed < 16) SDL_Delay(16 - elapsed);
+    }
+
+    sdl.close();
     return 0;
 }
